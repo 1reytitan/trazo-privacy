@@ -45,7 +45,7 @@
   <div id="en">
 
     <h1>Privacy Policy — Trazo: Drive &amp; Stats</h1>
-    <p class="updated">Effective date: November 27, 2026</p>
+    <p class="updated">Effective date: December 1, 2026</p>
 
     <p>Trazo ("the App") is developed by ReyTitan. It is a turn-by-turn navigation app for iPhone and CarPlay that also records your drives and shows your driving statistics. This policy explains, in plain terms, what happens with your information.</p>
 
@@ -54,7 +54,7 @@
     <p><strong>An account is optional and only used for Friends.</strong> If you don't create one, we receive nothing from you. If you do, we only store what's needed so your friends can see what <em>you</em> choose — never your routes or your trips.</p>
 
     <h2>Location</h2>
-    <p>The App uses your location to show where you are on the map, to guide you to your destination and to record your trips. Location is requested "While Using the App". While a trip is active (navigation or "Just drive"), the App keeps using location in the background so guidance and the recording continue with the screen locked; background location stops when the trip ends. Your location is processed on your device and is never sent to us. The only exception is optional: if you use Friends and choose to share your heat map, a summarized version is uploaded (see Friends).</p>
+    <p>The App uses your location to show where you are on the map, to guide you to your destination and to record your trips. Location is requested "While Using the App". While a trip is active (navigation or "Just drive"), the App keeps using location in the background so guidance and the recording continue with the screen locked; background location stops when the trip ends. It is also used in the background while Trazo's map is showing on your car's CarPlay screen. Your location is processed on your device and is never sent to us. The only exception is optional: if you use Friends and choose to share your heat map, a summarized version is uploaded (see Friends).</p>
 
     <h2>Searches, routes and traffic — Apple Maps</h2>
     <p>When you search for a place or ask for routes, the App uses Apple's MapKit. Your search text and the locations needed for the route (for example, where you are and where you are going) are sent to Apple to return results, routes and current traffic times. This is handled by Apple under the <a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener">Apple Privacy Policy</a>; we do not receive it.</p>
@@ -63,8 +63,8 @@
     <ul>
       <li><strong>Trips</strong> (route trace, distance, duration, speeds, stops and arrival times) and <strong>places</strong> (Home, Work, favorites and recents) are stored on your iPhone.</li>
       <li><strong>iCloud backup</strong> is on by default. It copies your trips and places to the private iCloud database of <em>your</em> Apple Account, so they are restored if you change phones. Apple stores this data; we cannot see it. You can turn it off in Trazo → Settings, and manage or delete it in iOS Settings → [your name] → iCloud.</li>
-      <li><strong>Your car</strong> (make, model, color and an optional photo you choose) is stored only on your iPhone. The App only gets the single photo you pick; it does not access the rest of your library.</li>
-      <li>Deleting the App deletes the data stored on your iPhone.</li>
+      <li><strong>Your car</strong> (make, model, color and an optional photo you choose) is stored only on your iPhone, unless you use Friends: then its drawing, make and model are shown with your @username (see Friends); the photo never leaves your iPhone. The App only gets the single photo you pick; it does not access the rest of your library.</li>
+      <li>Deleting the App deletes the data stored on your iPhone (except what's in your iCloud Keychain if you use Friends; see Friends).</li>
     </ul>
 
     <h2>Voice, CarPlay and Live Activities</h2>
@@ -75,14 +75,15 @@
 
     <h2>Friends (optional)</h2>
     <ul>
-      <li><strong>Account.</strong> To use Friends you sign in with Apple. We don't ask for your name or email; Apple only gives us an anonymous identifier for your account. Accounts are handled by Firebase Authentication (Google).</li>
-      <li><strong>What anyone with an account sees:</strong> your @username and a drawing of your car with its make, model and color (no year, no plates, no photos).</li>
+      <li><strong>Account.</strong> To use Friends you sign in with Apple. We don't ask for your name or email; Apple only gives us an anonymous identifier for your account. Accounts are handled by Firebase Authentication (Google). By creating a Friends account you accept the <a href="terminos/">Terms of Use</a> (13+).</li>
+      <li><strong>What anyone with an account sees:</strong> your @username and a drawing of your car (type and color) with its make and model from our catalog (no year, no plates, no photos and no custom name).</li>
       <li><strong>What only your friends see, and only if you turn it on for each one:</strong> kilometers today, this week and this month; driving time and number of trips; top speed this week and this month; and your heat map, blurred (approximate zones) or full (the streets you drive).</li>
-      <li><strong>The heat map never shows</strong> the start or end of your trips, or the areas around Home, Work or places you visit often: those parts are hidden on your iPhone before upload.</li>
+      <li><strong>The heat map never shows</strong> the start or end of your trips, or the areas around Home, Work or places you visit often: those parts are hidden on your iPhone before upload. The map normally changes at most once a week (it also updates right away if you delete a trip, change Home or Work, or change who can see it) and only includes trips that are more than a week old, so a week's trips always go in together; how often you drove a street is shown in coarse levels, not exact counts. If you only drove once in a given week, that trip's streets could still stand out when the map changes.</li>
       <li><strong>Never uploaded:</strong> your routes, individual trips, your real-time location, how you drive (braking, acceleration) or your frequent routes.</li>
-      <li><strong>Where it's stored.</strong> This data is stored in Cloud Firestore (Google), on servers in the United States, protected by rules so only the right people can read it. We also store when you last opened the app, only to sort your friends list; nobody sees it.</li>
-      <li><strong>Block and report.</strong> You can block or report anyone. A report stores who reported whom, the reason and the date, so we can review it.</li>
-      <li><strong>Delete your account.</strong> Friends → Your Account → Delete Account deletes your profile, your @username, what you share, your friendships and requests, and your sign-in account; it also disconnects your Apple ID from Trazo. Your trips stay on your iPhone.</li>
+      <li><strong>Where it's stored.</strong> This data is stored in Cloud Firestore (Google), on servers in the United States, protected by rules so only the right people can read it. Your numbers and your heat map keep the time they were last updated (we use it to limit how often they can change), and friends who can see them could see that time too, so they could tell roughly when your numbers changed, for example after a trip. We don't store when you open the app.</li>
+      <li><strong>Block and report.</strong> You can block or report anyone. A report stores who reported whom, the reason, the date and a copy of the reported @username and car at that moment, so we can review it. Reports are kept for moderation for up to one year, even if either account is deleted. When you decline a friend request we store, visible only to you, whom you declined and when, so they can't ask again for 7 days; likewise, if someone declines your request, that mark stays in their account.</li>
+      <li><strong>Delete your account.</strong> Friends → Your Account → Delete Account first deletes what others can see (profile, @username, numbers and heat map), then your friendships, requests and sign-in account. To also disconnect your Apple ID from Trazo, open your iPhone's Settings → your name → Sign-In &amp; Security → Sign in with Apple. If you're offline, Trazo finishes as soon as you're back online; if you delete the app before that, write to <a href="mailto:1reytitan@gmail.com">1reytitan@gmail.com</a> with your @username and we'll delete it. Reports, and blocks that other people made on your account (stored in their accounts), are kept as described above. Your trips stay on your iPhone.</li>
+      <li><strong>On your iPhone.</strong> If you use Friends, Trazo keeps a secret key and the approximate location of places you visit often in your iCloud Keychain (end-to-end encrypted; we never receive it), so the hidden areas of your heat map stay the same. They are not removed when you delete the App or your account; you can remove them in Settings → Passwords.</li>
     </ul>
 
     <h2>Third-party services</h2>
@@ -102,7 +103,7 @@
   <div id="es">
 
     <h1>Política de Privacidad — Trazo: Maneja y mide</h1>
-    <p class="updated">Fecha de vigencia: 27 de noviembre de 2026</p>
+    <p class="updated">Fecha de vigencia: 1 de diciembre de 2026</p>
 
     <p>Trazo ("la App") es desarrollada por ReyTitan. Es una app de navegación paso a paso para iPhone y CarPlay que además graba tus viajes y te muestra tus estadísticas de manejo. Esta política explica, en términos simples, qué pasa con tu información.</p>
 
@@ -111,7 +112,7 @@
     <p><strong>La cuenta es opcional y solo se usa para Amigos.</strong> Si no la creas, no recibimos nada tuyo. Si la creas, solo guardamos lo necesario para que tus amigos vean lo que <em>tú</em> decidas, y nunca tus rutas ni tus viajes.</p>
 
     <h2>Ubicación</h2>
-    <p>La App usa tu ubicación para mostrar dónde estás en el mapa, guiarte a tu destino y grabar tus viajes. Se pide "Mientras se usa la app". Mientras hay un viaje activo (navegación o "Solo manejar"), la App sigue usando la ubicación en segundo plano para que la guía y la grabación continúen con la pantalla bloqueada; al terminar el viaje, deja de usarla en segundo plano. Tu ubicación se procesa en tu iPhone y nunca se nos envía. La única excepción es opcional: si usas Amigos y decides compartir tu mapa de calor, se sube una versión resumida (ver Amigos).</p>
+    <p>La App usa tu ubicación para mostrar dónde estás en el mapa, guiarte a tu destino y grabar tus viajes. Se pide "Mientras se usa la app". Mientras hay un viaje activo (navegación o "Solo manejar"), la App sigue usando la ubicación en segundo plano para que la guía y la grabación continúen con la pantalla bloqueada; al terminar el viaje, deja de usarla en segundo plano. También la usa en segundo plano mientras el mapa de Trazo se ve en la pantalla de CarPlay de tu carro. Tu ubicación se procesa en tu iPhone y nunca se nos envía. La única excepción es opcional: si usas Amigos y decides compartir tu mapa de calor, se sube una versión resumida (ver Amigos).</p>
 
     <h2>Búsquedas, rutas y tráfico — Apple Maps</h2>
     <p>Cuando buscas un lugar o pides rutas, la App usa MapKit de Apple. El texto que buscas y las ubicaciones necesarias para la ruta (por ejemplo, dónde estás y a dónde vas) se envían a Apple para obtener resultados, rutas y tiempos con el tráfico del momento. Apple los maneja según su <a href="https://www.apple.com/mx/legal/privacy/" target="_blank" rel="noopener">Política de Privacidad</a>; nosotros no los recibimos.</p>
@@ -120,8 +121,8 @@
     <ul>
       <li>Los <strong>viajes</strong> (trazo de la ruta, distancia, duración, velocidades, paradas y horas de llegada) y los <strong>lugares</strong> (Casa, Oficina, favoritos y recientes) se guardan en tu iPhone.</li>
       <li>El <strong>respaldo en iCloud</strong> viene activado. Copia tus viajes y lugares a la base de datos privada de iCloud de <em>tu</em> cuenta de Apple, para que se recuperen si cambias de teléfono. Apple guarda esos datos; nosotros no podemos verlos. Puedes apagarlo en Trazo → Ajustes, y administrarlos o borrarlos en Ajustes de iOS → [tu nombre] → iCloud.</li>
-      <li><strong>Tu carro</strong> (marca, modelo, color y una foto opcional que tú eliges) se guarda solo en tu iPhone. La App solo recibe la foto que escoges; no accede al resto de tus fotos.</li>
-      <li>Al borrar la App se borran los datos guardados en tu iPhone.</li>
+      <li><strong>Tu carro</strong> (marca, modelo, color y una foto opcional que tú eliges) se guarda solo en tu iPhone, salvo que uses Amigos: entonces el dibujo, la marca y el modelo se muestran con tu @usuario (ver Amigos); la foto nunca sale de tu iPhone. La App solo recibe la foto que escoges; no accede al resto de tus fotos.</li>
+      <li>Al borrar la App se borran los datos guardados en tu iPhone (salvo lo que está en tu Llavero de iCloud si usas Amigos; ver Amigos).</li>
     </ul>
 
     <h2>Voz, CarPlay y Actividades en vivo</h2>
@@ -132,14 +133,15 @@
 
     <h2>Amigos (opcional)</h2>
     <ul>
-      <li><strong>Cuenta.</strong> Para usar Amigos inicias sesión con Apple. No pedimos tu nombre ni tu correo; Apple solo nos da un identificador anónimo de tu cuenta. Las cuentas se manejan con Firebase Authentication (Google).</li>
-      <li><strong>Lo que ve cualquiera con cuenta:</strong> tu @usuario y el dibujo de tu carro con su marca, modelo y color (sin año, sin placas y sin fotos).</li>
+      <li><strong>Cuenta.</strong> Para usar Amigos inicias sesión con Apple. No pedimos tu nombre ni tu correo; Apple solo nos da un identificador anónimo de tu cuenta. Las cuentas se manejan con Firebase Authentication (Google). Al crear tu cuenta de Amigos aceptas los <a href="terminos/">Términos de uso</a> (13+).</li>
+      <li><strong>Lo que ve cualquiera con cuenta:</strong> tu @usuario y el dibujo de tu carro (tipo y color) con su marca y modelo de nuestro catálogo (sin año, sin placas, sin fotos y sin nombre personalizado).</li>
       <li><strong>Lo que ven solo tus amigos, y solo si tú lo prendes para cada uno:</strong> kilómetros de hoy, la semana y el mes; tiempo manejando y número de viajes; velocidad máxima de la semana y del mes; y tu mapa de calor, borroso (zonas aproximadas) o completo (calles por donde manejas).</li>
-      <li><strong>El mapa de calor nunca muestra</strong> el inicio ni el final de tus viajes, ni los alrededores de Casa, Oficina o los lugares a los que vas seguido: esas partes se esconden en tu iPhone antes de subirse.</li>
+      <li><strong>El mapa de calor nunca muestra</strong> el inicio ni el final de tus viajes, ni los alrededores de Casa, Oficina o los lugares a los que vas seguido: esas partes se esconden en tu iPhone antes de subirse. Normalmente el mapa cambia como mucho una vez por semana (también se actualiza al momento si borras un viaje, cambias Casa u Oficina o cambias quién lo ve) y solo incluye viajes de hace más de una semana, así que los viajes de una semana siempre entran juntos; cuántas veces pasaste por una calle se muestra en niveles aproximados, no en números exactos. Si en una semana solo manejaste una vez, las calles de ese viaje podrían notarse cuando el mapa cambie.</li>
       <li><strong>Nunca se suben</strong> tus rutas, tus viajes uno por uno, tu ubicación en tiempo real, cómo manejas (frenadas, aceleraciones) ni tus rutas frecuentes.</li>
-      <li><strong>Dónde se guarda.</strong> Esos datos se guardan en Cloud Firestore (Google), en servidores de Estados Unidos, protegidos con reglas para que solo los lean las personas indicadas. Guardamos también cuándo abriste la app por última vez, solo para ordenar tu lista de amigos; nadie lo ve.</li>
-      <li><strong>Bloquear y reportar.</strong> Puedes bloquear o reportar a cualquiera. Un reporte guarda quién reportó, a quién, el motivo y la fecha, para que podamos revisarlo.</li>
-      <li><strong>Borrar tu cuenta.</strong> Desde Amigos → Tu cuenta → Borrar cuenta se borran tu perfil, tu @usuario, lo que compartes, tus amistades y solicitudes, y tu cuenta de inicio de sesión; también se desconecta tu Apple ID de Trazo. Tus viajes siguen en tu iPhone.</li>
+      <li><strong>Dónde se guarda.</strong> Esos datos se guardan en Cloud Firestore (Google), en servidores de Estados Unidos, protegidos con reglas para que solo los lean las personas indicadas. Tus números y tu mapa de calor guardan la hora de su última actualización (la usamos para limitar qué tan seguido pueden cambiar), y los amigos que pueden verlos también podrían ver esa hora, así que podrían saber más o menos cuándo cambiaron tus números, por ejemplo después de un viaje. No guardamos cuándo abres la app.</li>
+      <li><strong>Bloquear y reportar.</strong> Puedes bloquear o reportar a cualquiera. Un reporte guarda quién reportó, a quién, el motivo, la fecha y una copia del @usuario y el carro reportados en ese momento, para que podamos revisarlo. Los reportes se conservan para moderación hasta un año, aunque se borre alguna de las cuentas. Cuando rechazas una solicitud guardamos, visible solo para ti, a quién rechazaste y cuándo, para que no te la vuelva a mandar en 7 días; igual, si alguien rechaza tu solicitud, esa marca se queda en su cuenta.</li>
+      <li><strong>Borrar tu cuenta.</strong> Desde Amigos → Tu cuenta → Borrar cuenta se borra primero lo que otros ven (perfil, @usuario, números y mapa de calor), luego tus amistades, solicitudes y tu cuenta de inicio de sesión. Para desconectar también tu Apple ID de Trazo, abre en tu iPhone Ajustes → tu nombre → Inicio de sesión y seguridad → Iniciar sesión con Apple. Si no tienes internet, Trazo lo termina en cuanto vuelve la conexión; si borras la app antes, escribe a <a href="mailto:1reytitan@gmail.com">1reytitan@gmail.com</a> con tu @usuario y lo borramos. Los reportes, y los bloqueos que otras personas hicieron sobre tu cuenta (guardados en sus cuentas), se conservan como se explica arriba. Tus viajes siguen en tu iPhone.</li>
+      <li><strong>En tu iPhone.</strong> Si usas Amigos, Trazo guarda una clave secreta y la ubicación aproximada de los lugares a los que vas seguido en tu Llavero de iCloud (cifrado de extremo a extremo; nunca lo recibimos), para que las zonas escondidas de tu mapa de calor no cambien. No se borran al borrar la App ni tu cuenta; puedes quitarlas en Ajustes → Contraseñas.</li>
     </ul>
 
     <h2>Servicios de terceros</h2>
