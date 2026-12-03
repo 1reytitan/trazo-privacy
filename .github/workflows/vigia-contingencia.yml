@@ -7,7 +7,7 @@ name: Vigía de contingencia
 
 on:
   schedule:
-    - cron: "*/30 * * * *"   # cada 30 min (GitHub puede retrasarlo unos minutos)
+    - cron: "17,47 * * * *"   # cada 30 min, fuera de :00/:30 (horas pico en que GitHub retrasa o salta corridas)
   workflow_dispatch: {}
 
 permissions:
