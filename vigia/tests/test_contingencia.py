@@ -23,6 +23,7 @@ MANTIENE = PRENSA + "se-mantiene-la-fase-i-de-contingencia-ambiental-atmosferica
 CONTINUA = PRENSA + "continua-la-fase-i-de-contingencia-ambiental-atmosferica-por-ozono-en-la-zona-metropolitana-del-valle-de-mexico-442179?idiom=es"
 SEPT_CONTINUA = PRENSA + "se-435690?idiom=es"
 SEPT_SUSPENDE = PRENSA + "se-435707?idiom=es"
+MANTIENE_TARDE = PRENSA + "se-mantiene-la-fase-i-de-contingencia-ambiental-atmosferica-por-ozono-en-la-zona-metropolitana-del-valle-de-mexico-442301?idiom=es"
 
 PAGES = {
     v.LIST_URL: REALES / "lista-prensa-2026-12-03.js",
@@ -31,6 +32,7 @@ PAGES = {
     CONTINUA: REALES / "442179-continua-2026-12-03.html",
     SEPT_CONTINUA: REALES / "435690-continua-2026-09-13.html",
     SEPT_SUSPENDE: REALES / "435707-se-suspende-2026-09-13.html",
+    MANTIENE_TARDE: REALES / "442301-se-mantiene-tarde-2026-12-03.html",
 }
 
 
@@ -165,6 +167,18 @@ class HoyTests(unittest.TestCase):
     def test_septiembre_13_la_suspension_quita_el_aviso(self):
         # La suspensión (15:45) es más nueva que el "Hoy domingo 13" (9:47): ya no se avisa.
         self.assertFalse(self.run_for(date(2026, 9, 13))["active"])
+
+    def test_3_de_diciembre_tarde_la_actualizacion_no_quita_el_aviso(self):
+        # A las 15:19 salió "se mantiene la Fase I … y sus medidas" sin fecha ni lista: se usa el de las 10:07.
+        pages = dict(PAGES)
+        pages[v.LIST_URL] = REALES / "lista-prensa-2026-12-03-tarde.js"
+        result = self.run_for(date(2026, 12, 3), pages)
+        self.assertTrue(result["active"])
+        self.assertEqual(result["bulletinURL"], CONTINUA)
+
+    def test_actualizacion_de_la_tarde_es_update(self):
+        bulletin = v.classify(v.article_text(read(PAGES[MANTIENE_TARDE])), mx("2026-12-03 15:19:00"))
+        self.assertEqual(bulletin.kind, "update")
 
     def test_septiembre_13_antes_de_la_suspension(self):
         pages = dict(PAGES)

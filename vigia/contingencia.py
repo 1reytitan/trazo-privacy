@@ -61,7 +61,7 @@ class Entry:
 @dataclass(frozen=True)
 class Bulletin:
     """Lo que dice un comunicado de contingencia."""
-    kind: str                     # "suspension" o "restriction"
+    kind: str                     # "suspension", "restriction" o "update"
     restriction_date: Optional[date] = None
     colors: Optional[list] = None  # None = no hay seguridad de los colores
 
@@ -138,6 +138,15 @@ def classify(text: str, published: datetime) -> Bulletin:
 
     found = _RESTRICTION_RE.search(norm)
     if not found:
+        # Actualización a media tarde ("se mantiene la Fase I … y sus medidas", sin fecha ni lista de vehículos):
+        # no cambia nada, las restricciones de hoy vienen en un comunicado anterior.
+        # Solo si dice "y sus medidas" y no habla de vehículos: si menciona restricciones o hologramas sin poder
+        # leer el día, es duda (error), no actualización.
+        is_update = ("se mantiene la fase" in head or "continua la fase" in head) and "y sus medidas" in head
+        talks_vehicles = any(w in norm for w in ("suspender su circulacion", "restricciones a la circulacion",
+                                                  "holograma", "engomado"))
+        if is_update and not talks_vehicles:
+            return Bulletin("update")
         raise VigiaError("no encontré el día de las restricciones a la circulación")
     when, day, month_name, year = found.groups()
     month = MONTHS.index(month_name) + 1
@@ -193,6 +202,8 @@ def status_for_today(entries: list, fetch: Callable[[str], str], today: date) ->
         bulletin = classify(article_text(fetch(entry.url)), entry.published)
         if bulletin.kind == "suspension":
             return _payload(today, False, None, entry.url)
+        if bulletin.kind == "update":
+            continue
         if bulletin.restriction_date == today:
             return _payload(today, True, bulletin.colors, entry.url)
         if bulletin.restriction_date < today:
