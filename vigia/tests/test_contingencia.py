@@ -1,0 +1,215 @@
+"""Pruebas del vigía. Correr desde la raíz del repo: python3 -m unittest discover -s vigia/tests
+
+fixtures/reales/: páginas descargadas de gob.mx/comisionambiental el 2026-12-03 (sin cambios).
+fixtures/sinteticos/: escritas a mano para casos raros; NO son boletines reales.
+"""
+
+import sys
+import unittest
+from datetime import date, datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+import contingencia as v  # noqa: E402
+
+REALES = HERE.parent / "fixtures" / "reales"
+SINTETICOS = HERE.parent / "fixtures" / "sinteticos"
+
+PRENSA = v.BASE_URL + v.ARTICLE_PREFIX
+ACTIVA = PRENSA + "se-activa-contingencia-ambiental-atmosferica-por-ozono-en-la-zona-metropolitana-del-valle-de-mexico-zmvm-442131?idiom=es"
+MANTIENE = PRENSA + "se-mantiene-la-fase-i-de-contingencia-ambiental-atmosferica-por-ozono-en-la-zona-metropolitana-del-valle-de-mexico-442165?idiom=es"
+CONTINUA = PRENSA + "continua-la-fase-i-de-contingencia-ambiental-atmosferica-por-ozono-en-la-zona-metropolitana-del-valle-de-mexico-442179?idiom=es"
+SEPT_CONTINUA = PRENSA + "se-435690?idiom=es"
+SEPT_SUSPENDE = PRENSA + "se-435707?idiom=es"
+
+PAGES = {
+    v.LIST_URL: REALES / "lista-prensa-2026-12-03.js",
+    ACTIVA: REALES / "442131-se-activa-2026-12-02.html",
+    MANTIENE: REALES / "442165-se-mantiene-2026-12-02.html",
+    CONTINUA: REALES / "442179-continua-2026-12-03.html",
+    SEPT_CONTINUA: REALES / "435690-continua-2026-09-13.html",
+    SEPT_SUSPENDE: REALES / "435707-se-suspende-2026-09-13.html",
+}
+
+
+def read(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
+def fake_fetch(pages):
+    def fetch(url):
+        if url not in pages:
+            raise v.VigiaError(f"sin fixture para {url}")
+        return read(pages[url])
+    return fetch
+
+
+def mx(text):
+    return datetime.fromisoformat(text).replace(tzinfo=v.TZ)
+
+
+class ListaTests(unittest.TestCase):
+    def test_lee_las_tarjetas_reales(self):
+        entries = v.parse_list(read(PAGES[v.LIST_URL]))
+        self.assertEqual(len(entries), 9)
+        self.assertEqual(entries[0].published, mx("2026-12-03 10:07:00"))
+        self.assertEqual(entries[0].url, CONTINUA)
+        self.assertTrue(entries[0].title.startswith("CONTINÚA LA FASE I"))
+        self.assertEqual([e.url for e in entries if v.is_contingency(e)],
+                         [CONTINUA, MANTIENE, ACTIVA, SEPT_SUSPENDE, SEPT_CONTINUA])
+
+    def test_lista_rara_no_trae_tarjetas(self):
+        self.assertEqual(v.parse_list(read(SINTETICOS / "lista-rara.js")), [])
+
+
+class BoletinRealTests(unittest.TestCase):
+    def classify(self, url, published):
+        return v.classify(v.article_text(read(PAGES[url])), mx(published))
+
+    def test_se_activa_es_para_manana(self):
+        b = self.classify(ACTIVA, "2026-12-02 15:26:00")
+        self.assertEqual(b.kind, "restriction")
+        self.assertEqual(b.restriction_date, date(2026, 12, 3))
+        self.assertEqual(b.colors, ["verde"])
+
+    def test_se_mantiene_es_para_manana(self):
+        b = self.classify(MANTIENE, "2026-12-02 19:54:00")
+        self.assertEqual(b.restriction_date, date(2026, 12, 3))
+        self.assertEqual(b.colors, ["verde"])
+
+    def test_continua_es_para_hoy(self):
+        b = self.classify(CONTINUA, "2026-12-03 10:07:00")
+        self.assertEqual(b.restriction_date, date(2026, 12, 3))
+        self.assertEqual(b.colors, ["verde"])
+
+    def test_septiembre_engomado_rosa(self):
+        b = self.classify(SEPT_CONTINUA, "2026-09-13 09:47:00")
+        self.assertEqual(b.restriction_date, date(2026, 9, 13))
+        self.assertEqual(b.colors, ["rosa"])
+
+    def test_se_suspende(self):
+        b = self.classify(SEPT_SUSPENDE, "2026-09-13 15:45:00")
+        self.assertEqual(b.kind, "suspension")
+
+    def test_las_exenciones_no_cuentan_como_colores(self):
+        # El boletín real dice en Exenciones "engomado diferente al color verde": no debe sumar nada raro.
+        text = v.article_text(read(PAGES[ACTIVA]))
+        self.assertIn("diferente al color verde", text)
+        self.assertEqual(v.classify(text, mx("2026-12-02 15:26:00")).colors, ["verde"])
+
+
+class BoletinSinteticoTests(unittest.TestCase):
+    def classify(self, name, published="2026-12-04 09:00:00"):
+        return v.classify(v.article_text(read(SINTETICOS / name)), mx(published))
+
+    def test_dos_colores(self):
+        self.assertEqual(self.classify("rosa-y-rojo.html").colors, ["rosa", "rojo"])
+
+    def test_color_desconocido_sale_sin_colores(self):
+        b = self.classify("color-desconocido.html")
+        self.assertEqual(b.kind, "restriction")
+        self.assertIsNone(b.colors)
+
+    def test_sin_fecha_es_error(self):
+        with self.assertRaises(v.VigiaError):
+            self.classify("sin-fecha.html")
+
+    def test_fecha_incoherente_es_error(self):
+        with self.assertRaises(v.VigiaError):
+            self.classify("fecha-incoherente.html")
+
+    def test_sin_anio_en_fin_de_anio(self):
+        text = "Contingencia. Mañana viernes 1 de enero, deberán suspender su circulación: engomado amarillo."
+        b = v.classify(text, mx("2026-12-31 20:00:00"))
+        self.assertEqual(b.restriction_date, date(2027, 1, 1))
+        self.assertEqual(b.colors, ["amarillo"])
+
+    def test_tres_colores_con_comas(self):
+        text = "Hoy jueves 3 de diciembre, deberán suspender su circulación: engomados rosa, rojo y azul, placa 1."
+        self.assertEqual(v.classify(text, mx("2026-12-03 08:00:00")).colors, ["rosa", "rojo", "azul"])
+
+    def test_engomado_que_no_se_entiende_sale_sin_colores(self):
+        text = ("Hoy jueves 3 de diciembre, deberán suspender su circulación: engomado verde, placa 1; "
+                "y los de engomado según su terminación.")
+        self.assertIsNone(v.classify(text, mx("2026-12-03 08:00:00")).colors)
+
+
+class HoyTests(unittest.TestCase):
+    """Con la lista real del 2026-12-03 (10:07) y sus comunicados."""
+
+    def run_for(self, today, pages=PAGES):
+        return v.status_for_today(v.parse_list(read(pages[v.LIST_URL])), fake_fetch(pages), today)
+
+    def test_3_de_diciembre_hay_doble_hoy_no_circula(self):
+        result = self.run_for(date(2026, 12, 3))
+        self.assertEqual(result, {"version": 1, "date": "2026-12-03", "active": True, "colors": ["verde"],
+                                  "bulletinURL": CONTINUA})
+
+    def test_2_de_diciembre_no_habia_restricciones(self):
+        # Ese día se activó la contingencia a las 15:26, pero las restricciones eran para el 3.
+        result = self.run_for(date(2026, 12, 2))
+        self.assertFalse(result["active"])
+        self.assertIsNone(result["colors"])
+
+    def test_4_de_diciembre_sin_boletin_nuevo_no_hay_aviso(self):
+        result = self.run_for(date(2026, 12, 4))
+        self.assertFalse(result["active"])
+
+    def test_dia_normal_sin_comunicados_recientes(self):
+        result = self.run_for(date(2026, 12, 20))
+        self.assertEqual(result["active"], False)
+        self.assertEqual(result["bulletinURL"], v.LIST_URL)
+
+    def test_septiembre_13_la_suspension_quita_el_aviso(self):
+        # La suspensión (15:45) es más nueva que el "Hoy domingo 13" (9:47): ya no se avisa.
+        self.assertFalse(self.run_for(date(2026, 9, 13))["active"])
+
+    def test_septiembre_13_antes_de_la_suspension(self):
+        pages = dict(PAGES)
+        pages[v.LIST_URL] = SINTETICOS / "lista-sept-manana.js"
+        result = self.run_for(date(2026, 9, 13), pages)
+        self.assertTrue(result["active"])
+        self.assertEqual(result["colors"], ["rosa"])
+        self.assertEqual(result["bulletinURL"], SEPT_CONTINUA)
+
+
+class RunTests(unittest.TestCase):
+    def test_lista_rara_publica_error(self):
+        def fetch(url):
+            return read(SINTETICOS / "lista-rara.js")
+        payload, ok = v.run(mx("2026-12-03 06:00:00"), fetch)
+        self.assertFalse(ok)
+        self.assertFalse(payload["active"])
+        self.assertIn("error", payload)
+        self.assertEqual(payload["date"], "2026-12-03")
+        self.assertEqual(payload["checkedAt"], "2026-12-03T06:00:00-06:00")
+
+    def test_sin_internet_publica_error(self):
+        def fetch(url):
+            raise v.VigiaError("sin red")
+        payload, ok = v.run(mx("2026-12-03 06:00:00"), fetch)
+        self.assertFalse(ok)
+        self.assertEqual(payload["error"], "sin red")
+
+    def test_boletin_dudoso_publica_error_aunque_haya_contingencia(self):
+        pages = dict(PAGES)
+        pages[CONTINUA] = SINTETICOS / "sin-fecha.html"
+        payload, ok = v.run(mx("2026-12-03 06:00:00"), fake_fetch(pages))
+        self.assertFalse(ok)
+        self.assertFalse(payload["active"])
+
+    def test_todo_bien(self):
+        payload, ok = v.run(mx("2026-12-03 06:30:00"), fake_fetch(PAGES))
+        self.assertTrue(ok)
+        self.assertTrue(payload["active"])
+        self.assertNotIn("error", payload)
+
+    def test_solo_sigue_enlaces_de_la_came(self):
+        with self.assertRaises(v.VigiaError):
+            v.fetch_url("https://ejemplo.com/boletin")
+
+
+if __name__ == "__main__":
+    unittest.main()

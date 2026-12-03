@@ -1,0 +1,66 @@
+# Vigía de contingencia ambiental (Doble Hoy No Circula) para Trazo.
+#
+# Pensado para correr DENTRO del repo público `1reytitan/trazo-privacy` (el de GitHub Pages): ahí los minutos de
+# Actions son gratis, el `GITHUB_TOKEN` puede escribir en el mismo repo y Pages sirve `avisos/contingencia.json` en
+# https://1reytitan.github.io/trazo-privacy/avisos/contingencia.json (la URL que lee la app).
+name: Vigía de contingencia
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # cada 30 min (GitHub puede retrasarlo unos minutos)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vigia-contingencia
+  cancel-in-progress: false
+
+jobs:
+  vigia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pruebas del vigía
+        run: python -m unittest discover -s vigia/tests
+
+      # Si el vigía duda, igual escribe el JSON (active:false + error) y sale con código 1.
+      - name: Leer el boletín de la CAMe
+        id: vigia
+        continue-on-error: true
+        run: python vigia/contingencia.py --out "$RUNNER_TEMP/contingencia.json"
+
+      # Solo se hace commit si cambió algo además de `checkedAt` (si no, serían 48 commits al día).
+      - name: Publicar si cambió
+        run: |
+          mkdir -p avisos
+          python - <<'EOF'
+          import json, os, pathlib
+          new = json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "contingencia.json").read_text())
+          path = pathlib.Path("avisos/contingencia.json")
+          old = json.loads(path.read_text()) if path.exists() else {}
+          strip = lambda d: {k: v for k, v in d.items() if k != "checkedAt"}
+          if strip(old) != strip(new):
+              path.write_text(json.dumps(new, ensure_ascii=False, indent=2) + "\n")
+          EOF
+          if [ -n "$(git status --porcelain avisos)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add avisos/contingencia.json
+            git commit -m "vigía: contingencia $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
+
+      # Que el workflow falle para que llegue el correo de GitHub.
+      - name: Avisar si el vigía dudó
+        if: steps.vigia.outcome == 'failure'
+        run: |
+          echo "El vigía no pudo leer el boletín o tuvo dudas: se publicó sin aviso."
+          exit 1

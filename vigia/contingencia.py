@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Vigía de contingencia ambiental (Doble Hoy No Circula) para Trazo.
+
+Lee los comunicados OFICIALES de la Comisión Ambiental de la Megalópolis (CAMe) en gob.mx y escribe un JSON
+estático que la app descarga:
+
+    {"version":1,"date":"AAAA-MM-DD","active":true,"colors":["verde"],
+     "bulletinURL":"https://www.gob.mx/comisionambiental/prensa/...","checkedAt":"2026-12-03T06:00:00-06:00"}
+
+`date` siempre es HOY en la Ciudad de México: el JSON dice si HOY hay restricciones a la circulación por
+contingencia. Si algo no se puede leer o hay duda, sale `active:false` con `"error"` y el programa termina con
+código 1 (así el workflow de GitHub falla y llega el correo). Mejor no avisar que avisar mal.
+
+Solo usa la biblioteca estándar de Python 3.9+ (urllib, re, html, zoneinfo). Ver vigia/README.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import re
+import sys
+import unicodedata
+import urllib.request
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Callable, Optional
+from zoneinfo import ZoneInfo
+
+TZ = ZoneInfo("America/Mexico_City")
+BASE_URL = "https://www.gob.mx"
+# La lista de comunicados de la CAMe. gob.mx la sirve como un pedazo de JavaScript ($("#prensa").append("…")) con el
+# HTML de cada tarjeta: fecha de publicación (<time datetime>), título (<h2>) y enlace.
+LIST_URL = BASE_URL + "/comisionambiental/archivo/prensa?idiom=es"
+# Solo se siguen enlaces a comunicados de la CAMe (nunca a otro sitio).
+ARTICLE_PREFIX = "/comisionambiental/prensa/"
+USER_AGENT = "TrazoVigia/1.0 (+https://1reytitan.github.io/trazo-privacy/)"
+# Comunicados de más de estos días no cuentan (una restricción siempre es para hoy o mañana del día en que sale).
+WINDOW_DAYS = 3
+# Cuántos comunicados de contingencia se leen como máximo en cada vuelta.
+MAX_ARTICLES = 8
+
+COLORS = ("amarillo", "rosa", "rojo", "verde", "azul")
+MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+          "noviembre", "diciembre")
+
+
+class VigiaError(Exception):
+    """El vigía no pudo leer algo o tiene dudas: se publica sin aviso y se avisa por correo."""
+
+
+@dataclass(frozen=True)
+class Entry:
+    """Una tarjeta de la lista de comunicados."""
+    published: datetime
+    title: str
+    url: str
+
+
+@dataclass(frozen=True)
+class Bulletin:
+    """Lo que dice un comunicado de contingencia."""
+    kind: str                     # "suspension" o "restriction"
+    restriction_date: Optional[date] = None
+    colors: Optional[list] = None  # None = no hay seguridad de los colores
+
+
+def normalize(text: str) -> str:
+    """Minúsculas, sin acentos y con espacios sencillos (los boletines cambian de mayúsculas y de acentos)."""
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", text.replace("\xa0", " ")).strip().lower()
+
+
+# MARK: Lista de comunicados
+
+_ENTRY_RE = re.compile(
+    r'<time datetime="(\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?)".*?<h2>(.*?)</h2>.*?href="(' + re.escape(ARTICLE_PREFIX)
+    + r'[^"]+)"',
+    re.S,
+)
+
+
+def parse_list(text: str) -> list:
+    """Las tarjetas de la lista (la más nueva primero). Acepta el JavaScript de gob.mx o HTML normal."""
+    # Quita el escapado del JavaScript: \" → " y \/ → /.
+    text = text.replace('\\"', '"').replace("\\/", "/").replace("\\n", "\n")
+    entries = []
+    for when, title, href in _ENTRY_RE.findall(text):
+        fmt = "%Y-%m-%d %H:%M:%S" if when.count(":") == 2 else "%Y-%m-%d %H:%M"
+        published = datetime.strptime(when, fmt).replace(tzinfo=TZ)
+        clean_title = html.unescape(re.sub(r"<[^>]+>", "", title)).strip()
+        entries.append(Entry(published, clean_title, BASE_URL + html.unescape(href)))
+    entries.sort(key=lambda e: e.published, reverse=True)
+    return entries
+
+
+def is_contingency(entry: Entry) -> bool:
+    return "contingencia" in normalize(entry.title)
+
+
+# MARK: Comunicado
+
+def article_text(page: str) -> str:
+    """El texto del comunicado (el `div.article-body` de gob.mx), con un renglón por párrafo."""
+    start = page.find('class="article-body"')
+    if start < 0:
+        raise VigiaError("el comunicado no trae article-body")
+    start = page.find(">", start) + 1
+    end = page.find("</div>", start)
+    body = page[start:end if end > 0 else None]
+    body = re.sub(r"(?i)</p>|<br\s*/?>|</li>|</h\d>", "\n", body)
+    body = html.unescape(re.sub(r"<[^>]+>", "", body))
+    body = re.sub(r"[ \t\xa0]+", " ", body)
+    return re.sub(r"\n\s*\n+", "\n", body).strip()
+
+
+_COLOR = "(?:" + "|".join(COLORS) + ")"
+# "Hoy jueves 3 de diciembre, deberán suspender su circulación" / "Mañana jueves 3 de diciembre del 2026, …".
+_RESTRICTION_RE = re.compile(
+    r"\b(hoy|manana)\s*,?\s*(?:(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)\s*,?\s*)?"
+    r"(\d{1,2})\s+de\s+(" + "|".join(MONTHS) + r")(?:\s+(?:de|del)\s+(\d{4}))?\s*,?\s*"
+    r"deberan\s+suspender\s+su\s+circulacion"
+)
+# "engomado verde", "engomado rosa y rojo", "engomados rosa, rojo y azul", "engomado color amarillo".
+_ENGOMADO_RE = re.compile(
+    r"engomados?\s+(?:de\s+)?(?:colou?r(?:es)?\s+)?(" + _COLOR + r"(?:\s*(?:,\s*y|,|\by\b|\be\b)\s*" + _COLOR + r")*)\b"
+)
+
+
+def classify(text: str, published: datetime) -> Bulletin:
+    """Lee un comunicado de contingencia. `published` es su fecha de publicación (hora de la CDMX)."""
+    norm = normalize(text)
+    head = norm[:600]
+    if "se suspende la contingencia" in head or "se suspende la fase" in head:
+        return Bulletin("suspension")
+
+    found = _RESTRICTION_RE.search(norm)
+    if not found:
+        raise VigiaError("no encontré el día de las restricciones a la circulación")
+    when, day, month_name, year = found.groups()
+    month = MONTHS.index(month_name) + 1
+    pub = published.astimezone(TZ).date()
+    if year:
+        year = int(year)
+    else:
+        # Sin año: el de la publicación (un boletín del 31 de diciembre para "mañana 1 de enero" es del año siguiente).
+        year = pub.year + (1 if month < pub.month else 0)
+    try:
+        restriction = date(year, month, int(day))
+    except ValueError as exc:
+        raise VigiaError(f"fecha imposible en el boletín: {day} de {month_name} de {year}") from exc
+    expected = pub if when == "hoy" else pub + timedelta(days=1)
+    if restriction != expected:
+        raise VigiaError(f"el boletín dice '{when}' {restriction} pero se publicó el {pub}")
+
+    return Bulletin("restriction", restriction, _colors(norm[found.end():]))
+
+
+def _colors(section: str) -> Optional[list]:
+    """Los engomados de la lista de restricciones (antes de "Exenciones", que nombra colores que SÍ circulan).
+    None si no hay ninguno o si alguna mención de "engomado" no se pudo leer."""
+    end = section.find("exencion")
+    if end >= 0:
+        section = section[:end]
+    mentions = len(re.findall(r"engomados?\b", section))
+    matches = list(_ENGOMADO_RE.finditer(section))
+    if mentions == 0 or len(matches) != mentions:
+        return None
+    colors = []
+    for m in matches:
+        for color in re.findall(_COLOR, m.group(1)):
+            if color not in colors:
+                colors.append(color)
+    return colors or None
+
+
+# MARK: Hoy
+
+def status_for_today(entries: list, fetch: Callable[[str], str], today: date) -> dict:
+    """Revisa los comunicados de contingencia recientes (el más nuevo primero) y decide si HOY hay restricciones.
+
+    - Una suspensión antes de encontrar las restricciones de hoy: no hay aviso (ya se levantaron las medidas).
+    - Restricciones para mañana: se siguen buscando las de hoy en los comunicados anteriores.
+    - Restricciones para un día pasado: hoy no hay aviso.
+    """
+    if not entries:
+        raise VigiaError("la lista de comunicados vino vacía o cambió de formato")
+    oldest = today - timedelta(days=WINDOW_DAYS)
+    recent = [e for e in entries if is_contingency(e) and e.published.date() >= oldest][:MAX_ARTICLES]
+    for entry in recent:
+        bulletin = classify(article_text(fetch(entry.url)), entry.published)
+        if bulletin.kind == "suspension":
+            return _payload(today, False, None, entry.url)
+        if bulletin.restriction_date == today:
+            return _payload(today, True, bulletin.colors, entry.url)
+        if bulletin.restriction_date < today:
+            return _payload(today, False, None, entry.url)
+    return _payload(today, False, None, LIST_URL)
+
+
+def _payload(today: date, active: bool, colors: Optional[list], url: str) -> dict:
+    return {"version": 1, "date": today.isoformat(), "active": active, "colors": colors if active else None,
+            "bulletinURL": url}
+
+
+# MARK: Red y programa
+
+def fetch_url(url: str) -> str:
+    if not (url == LIST_URL or url.startswith(BASE_URL + ARTICLE_PREFIX)):
+        raise VigiaError(f"enlace fuera de la CAMe: {url}")
+    last = None
+    for _ in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except Exception as exc:  # red, HTTP o lectura: se reintenta
+            last = exc
+    raise VigiaError(f"no pude descargar {url}: {last}")
+
+
+def run(now: datetime, fetch: Callable[[str], str] = fetch_url) -> tuple:
+    """Devuelve (json, ok). Nunca lanza: cualquier problema sale como `active:false` + `error`."""
+    today = now.astimezone(TZ).date()
+    try:
+        payload = status_for_today(parse_list(fetch(LIST_URL)), fetch, today)
+        ok = True
+    except Exception as exc:  # incluye VigiaError y cualquier sorpresa del formato
+        payload = _payload(today, False, None, LIST_URL)
+        payload["error"] = str(exc) or exc.__class__.__name__
+        ok = False
+    payload["checkedAt"] = now.astimezone(TZ).isoformat(timespec="seconds")
+    return payload, ok
+
+
+def main(argv: Optional[list] = None) -> int:
+    parser = argparse.ArgumentParser(description="Vigía de contingencia ambiental para Trazo")
+    parser.add_argument("--out", help="archivo donde escribir el JSON (sin esto, a la salida estándar)")
+    args = parser.parse_args(argv)
+    payload, ok = run(datetime.now(TZ))
+    text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            fh.write(text)
+    print(text, end="")
+    if not ok:
+        print(f"ERROR: {payload['error']}", file=sys.stderr)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

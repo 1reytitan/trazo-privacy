@@ -1,0 +1,3 @@
+// SINTÉTICO: la lista como se habría visto el 2026-09-13 a las 10:00 (antes de la suspensión de las 15:45). Armada a
+// mano con el formato de la lista real; el comunicado que enlaza (435690) sí es real.
+$("#prensa").append("<div class='row clearfix bottom-buffer'>  <div class=\"col-md-4\">\n    <article>\n      <p style=\"margin: 0;\">\n      <time datetime=\"2026-09-13 09:47:00\">13 de septiembre de 2026 <span class=\"sr-only\">Fecha de publicación<\/span><\/time>\n      <\/p>\n      <h2>CONTINÚA LA FASE I DE CONTINGENCIA AMBIENTAL ATMOSFÉRICA POR OZONO EN LA ZONA METROPOLITANA DEL VALLE DE MÉXICO<\/h2>\n        <a class=\"small-link\" href=\"/comisionambiental/prensa/se-435690?idiom=es\" target=\"_blank\">Continuar leyendo<\/a>\n    <\/article>\n  <\/div><\/div>");
