@@ -5,13 +5,21 @@
 # https://1reytitan.github.io/trazo-privacy/avisos/contingencia.json (la URL que lee la app).
 name: Vigía de contingencia
 
+#
+# CÓMO SE MANTIENE DESPIERTO (GitHub retrasa o salta los horarios `schedule`, a veces por horas):
+# cada corrida es una "guardia" de ~5 h 30 min que revisa el boletín cada 30 min y, al terminar, se vuelve a
+# lanzar a sí misma (workflow_dispatch con el GITHUB_TOKEN: es de los pocos eventos que sí puede disparar otra
+# corrida). El `schedule` queda solo de respaldo: si la cadena se rompe, la vuelve a encender.
+# La `concurrency` deja una sola guardia a la vez; las demás esperan en fila (máximo una).
+
 on:
   schedule:
-    - cron: "17,47 * * * *"   # cada 30 min, fuera de :00/:30 (horas pico en que GitHub retrasa o salta corridas)
+    - cron: "17 */2 * * *"   # respaldo cada 2 h, fuera de :00/:30
   workflow_dispatch: {}
 
 permissions:
   contents: write
+  actions: write   # para relanzarse al terminar la guardia
 
 concurrency:
   group: vigia-contingencia
@@ -20,47 +28,54 @@ concurrency:
 jobs:
   vigia:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 350   # el máximo de GitHub es 360
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Pruebas del vigía
         run: python -m unittest discover -s vigia/tests
 
-      # Si el vigía duda, igual escribe el JSON (active:false + error) y sale con código 1.
-      - name: Leer el boletín de la CAMe
-        id: vigia
-        continue-on-error: true
-        run: python vigia/contingencia.py --out "$RUNNER_TEMP/contingencia.json"
-
-      # Solo se hace commit si cambió algo además de `checkedAt` (si no, serían 48 commits al día).
-      - name: Publicar si cambió
+      # 11 rondas, una cada 30 min (~5 h 30 min). Si el vigía duda, igual publica (active:false + error),
+      # sigue con la guardia y al final la corrida sale en rojo para que llegue el correo de GitHub.
+      - name: Guardia (revisar cada 30 min)
+        id: guardia
+        env:
+          RONDAS: "11"
+          ESPERA: "1800"
         run: |
-          mkdir -p avisos
-          python - <<'EOF'
-          import json, os, pathlib
-          new = json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "contingencia.json").read_text())
-          path = pathlib.Path("avisos/contingencia.json")
-          old = json.loads(path.read_text()) if path.exists() else {}
-          strip = lambda d: {k: v for k, v in d.items() if k != "checkedAt"}
-          if strip(old) != strip(new):
-              path.write_text(json.dumps(new, ensure_ascii=False, indent=2) + "\n")
-          EOF
-          if [ -n "$(git status --porcelain avisos)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add avisos/contingencia.json
-            git commit -m "vigía: contingencia $(date -u +%Y-%m-%dT%H:%MZ)"
-            git push
-          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          dudas=0
+          for i in $(seq 1 "$RONDAS"); do
+            echo "::group::Ronda $i de $RONDAS ($(date -u +%H:%MZ))"
+            if ! python vigia/contingencia.py --out "$RUNNER_TEMP/contingencia.json"; then
+              dudas=$((dudas + 1))
+              echo "El vigía dudó en esta ronda."
+            fi
+            if [ -f "$RUNNER_TEMP/contingencia.json" ] && \
+               [ "$(python vigia/publicar.py "$RUNNER_TEMP/contingencia.json")" = "cambio" ]; then
+              git add avisos/contingencia.json
+              git commit -q -m "vigía: contingencia $(date -u +%Y-%m-%dT%H:%MZ)"
+              git pull -q --rebase && git push -q || echo "No se pudo publicar en esta ronda; se reintenta en la siguiente."
+            fi
+            echo "::endgroup::"
+            if [ "$i" -lt "$RONDAS" ]; then sleep "$ESPERA"; fi
+          done
+          echo "dudas=$dudas" >> "$GITHUB_OUTPUT"
 
-      # Que el workflow falle para que llegue el correo de GitHub.
+      # Siempre (aunque algo falle o GitHub corte la corrida por tiempo), lanzar la siguiente guardia.
+      - name: Relanzar la siguiente guardia
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run vigia-contingencia.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+
       - name: Avisar si el vigía dudó
-        if: steps.vigia.outcome == 'failure'
+        if: steps.guardia.outputs.dudas != '' && steps.guardia.outputs.dudas != '0'
         run: |
-          echo "El vigía no pudo leer el boletín o tuvo dudas: se publicó sin aviso."
+          echo "El vigía dudó en ${{ steps.guardia.outputs.dudas }} ronda(s): en esas se publicó sin aviso."
           exit 1
