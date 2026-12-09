@@ -4,7 +4,7 @@
 Lee los comunicados OFICIALES de la Comisión Ambiental de la Megalópolis (CAMe) en gob.mx y escribe un JSON
 estático que la app descarga:
 
-    {"version":1,"date":"AAAA-MM-DD","active":true,"colors":["verde"],
+    {"version":1,"date":"AAAA-MM-DD","active":true,"colors":["verde"],"phase":1,
      "bulletinURL":"https://www.gob.mx/comisionambiental/prensa/...","checkedAt":"2026-12-03T06:00:00-06:00"}
 
 `date` siempre es HOY en la Ciudad de México: el JSON dice si HOY hay restricciones a la circulación por
@@ -64,6 +64,7 @@ class Bulletin:
     kind: str                     # "suspension", "restriction" o "update"
     restriction_date: Optional[date] = None
     colors: Optional[list] = None  # None = no hay seguridad de los colores
+    phase: Optional[int] = None    # 1 o 2 (Fase I / Fase II); None = el comunicado no la dice
 
 
 def normalize(text: str) -> str:
@@ -164,7 +165,24 @@ def classify(text: str, published: datetime) -> Bulletin:
     if restriction != expected:
         raise VigiaError(f"el boletín dice '{when}' {restriction} pero se publicó el {pub}")
 
-    return Bulletin("restriction", restriction, _colors(norm[found.end():]))
+    return Bulletin("restriction", restriction, _colors(norm[found.end():]), _phase(norm))
+
+
+# Los comunicados nombran otras fases en otros lados (exentos, grupo 3, "no se activa la fase ii"), así que solo
+# cuenta una frase que ANUNCIA la fase. "fase i" no debe coincidir dentro de "fase ii": el numeral termina en
+# límite de palabra. Se descartan los anuncios con "no" antes ("no se activa la fase ii").
+_PHASE_ANNOUNCE_RE = re.compile(r"(?<!\bno )\b(?:se activa|continua|se mantiene)\s+la\s+fase\s+(ii|2|i|1)\b")
+# Respaldo: "fase X de contingencia" en cualquier parte (la primera mención).
+_PHASE_NAMED_RE = re.compile(r"\bfase\s+(ii|2|i|1)\s+de\s+contingencia\b")
+
+
+def _phase(norm: str) -> Optional[int]:
+    """La fase que anuncia el comunicado ("se activa/continúa/se mantiene la fase X"); si no hay anuncio, la
+    primera "fase X de contingencia". None si no la dice con claridad (mejor sin fase que una fase equivocada)."""
+    found = _PHASE_ANNOUNCE_RE.search(norm) or _PHASE_NAMED_RE.search(norm)
+    if not found:
+        return None
+    return 2 if found.group(1) in ("ii", "2") else 1
 
 
 def _colors(section: str) -> Optional[list]:
@@ -205,15 +223,15 @@ def status_for_today(entries: list, fetch: Callable[[str], str], today: date) ->
         if bulletin.kind == "update":
             continue
         if bulletin.restriction_date == today:
-            return _payload(today, True, bulletin.colors, entry.url)
+            return _payload(today, True, bulletin.colors, entry.url, bulletin.phase)
         if bulletin.restriction_date < today:
             return _payload(today, False, None, entry.url)
     return _payload(today, False, None, LIST_URL)
 
 
-def _payload(today: date, active: bool, colors: Optional[list], url: str) -> dict:
+def _payload(today: date, active: bool, colors: Optional[list], url: str, phase: Optional[int] = None) -> dict:
     return {"version": 1, "date": today.isoformat(), "active": active, "colors": colors if active else None,
-            "bulletinURL": url}
+            "phase": phase if active else None, "bulletinURL": url}
 
 
 # MARK: Red y programa

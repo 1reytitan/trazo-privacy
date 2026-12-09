@@ -138,6 +138,55 @@ class BoletinSinteticoTests(unittest.TestCase):
         self.assertIsNone(v.classify(text, mx("2026-12-03 08:00:00")).colors)
 
 
+class FaseTests(unittest.TestCase):
+    def test_fase_ii_activa(self):
+        text = v.article_text(read(SINTETICOS / "fase2-activa.html"))
+        self.assertEqual(v.classify(text, mx("2026-12-02 15:26:00")).phase, 2)
+
+    def test_fase_i_activacion_real(self):
+        text = v.article_text(read(PAGES[ACTIVA]))
+        self.assertEqual(v.classify(text, mx("2026-12-02 15:26:00")).phase, 1)
+
+    def test_fase_ii_continua(self):
+        text = v.article_text(read(SINTETICOS / "fase2-continua.html"))
+        self.assertEqual(v.classify(text, mx("2026-12-03 10:07:00")).phase, 2)
+
+    def test_fase_i_real(self):
+        text = v.article_text(read(PAGES[CONTINUA]))
+        self.assertEqual(v.classify(text, mx("2026-12-03 10:07:00")).phase, 1)
+
+    def test_fase_i_no_se_confunde_con_ii_ni_al_reves(self):
+        hoy = "Hoy jueves 3 de diciembre, deberán suspender su circulación: engomado verde."
+        self.assertEqual(v.classify("Continúa la Fase I. " + hoy, mx("2026-12-03 08:00:00")).phase, 1)
+        self.assertEqual(v.classify("Continúa la Fase II. " + hoy, mx("2026-12-03 08:00:00")).phase, 2)
+        self.assertEqual(v.classify("Continúa la fase 2. " + hoy, mx("2026-12-03 08:00:00")).phase, 2)
+
+    def test_fase_solo_de_anuncios_claros(self):
+        hoy = " Hoy jueves 3 de diciembre, deberán suspender su circulación: engomado verde."
+        fase = lambda text: v.classify(text + hoy, mx("2026-12-03 08:00:00")).phase
+        # Sin anuncio: menciones sueltas de otras fases no cuentan.
+        self.assertIsNone(fase("Las motos están exentas de la fase i, aplica fase ii para holograma 2."))
+        # Un anuncio negado no cuenta.
+        self.assertEqual(fase("No se activa la fase ii. Continúa la fase i."), 1)
+        # (un "se suspende la fase" en el encabezado ya lo atrapa classify como suspensión; aquí va más abajo)
+        self.assertEqual(v._phase(v.normalize("Se suspende la fase ii. Se mantiene la fase i.")), 1)
+
+    def test_sin_fase_es_none(self):
+        text = "Contingencia. Hoy jueves 3 de diciembre, deberán suspender su circulación: engomado verde."
+        self.assertIsNone(v.classify(text, mx("2026-12-03 08:00:00")).phase)
+
+    def test_hoy_con_fase_ii(self):
+        pages = {v.LIST_URL: REALES / "lista-prensa-2026-12-03.js", CONTINUA: SINTETICOS / "fase2-continua.html"}
+        result = v.status_for_today(v.parse_list(read(pages[v.LIST_URL])), fake_fetch(pages), date(2026, 12, 3))
+        self.assertTrue(result["active"])
+        self.assertEqual(result["phase"], 2)
+
+    def test_suspension_no_lleva_fase(self):
+        result = v.status_for_today(v.parse_list(read(PAGES[v.LIST_URL])), fake_fetch(PAGES), date(2026, 9, 13))
+        self.assertFalse(result["active"])
+        self.assertIsNone(result["phase"])
+
+
 class HoyTests(unittest.TestCase):
     """Con la lista real del 2026-12-03 (10:07) y sus comunicados."""
 
@@ -147,7 +196,7 @@ class HoyTests(unittest.TestCase):
     def test_3_de_diciembre_hay_doble_hoy_no_circula(self):
         result = self.run_for(date(2026, 12, 3))
         self.assertEqual(result, {"version": 1, "date": "2026-12-03", "active": True, "colors": ["verde"],
-                                  "bulletinURL": CONTINUA})
+                                  "phase": 1, "bulletinURL": CONTINUA})
 
     def test_2_de_diciembre_no_habia_restricciones(self):
         # Ese día se activó la contingencia a las 15:26, pero las restricciones eran para el 3.
