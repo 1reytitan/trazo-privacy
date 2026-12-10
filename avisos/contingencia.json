@@ -1,11 +1,9 @@
 {
   "version": 1,
   "date": "2026-12-09",
-  "active": true,
-  "colors": [
-    "rojo"
-  ],
-  "phase": 1,
-  "bulletinURL": "https://www.gob.mx/comisionambiental/prensa/se-mantiene-la-fase-i-de-contingencia-ambiental-atmosferica-por-ozono-en-la-zona-metropolitana-del-valle-de-mexico-10-00-hrs?idiom=es",
-  "checkedAt": "2026-12-09T10:28:25-06:00"
+  "active": false,
+  "colors": null,
+  "phase": null,
+  "bulletinURL": "https://www.gob.mx/comisionambiental/prensa/se-suspende-la-contingencia-ambiental-atmosferica-por-ozono-en-la-zona-metropolitana-del-valle-de-mexico-zmvm-20-00?idiom=es",
+  "checkedAt": "2026-12-09T20:29:18-06:00"
 }
