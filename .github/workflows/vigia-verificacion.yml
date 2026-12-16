@@ -28,7 +28,8 @@ jobs:
         if: steps.vigia.outputs.resultado == 'CAMBIO'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh issue create --title "Verificación: cambió la página de SEDEMA" --body "Revisar la Gaceta y, si cambió el calendario, publicar avisos/verificacion.json confirmado."
+        run: |
+          gh issue create --title "Verificación: cambió la página de SEDEMA" --body "Revisar la Gaceta y, si cambió el calendario, publicar avisos/verificacion.json confirmado."
       - name: Guardar estado
         run: |
           git config user.name "vigia"
