@@ -2,14 +2,23 @@
 
 Escribe (y el workflow hace commit) cuando:
 - cambió algo además de `checkedAt`, o
-- el `checkedAt` publicado tiene más de 24 h (un "latido" al día: la app sabe que el vigía sigue vivo
-  y el repo no se queda sin actividad, que es cuando GitHub apaga los horarios).
+- el `checkedAt` publicado tiene más de 24 h (un "latido" al día: el repo no se queda sin actividad, que es
+  cuando GitHub apaga los horarios), o más de 3 h con contingencia activa. Ese segundo latido va anunciado en el
+  JSON (`beatHours`): así la app sabe que un `checkedAt` de más de 6 h significa que el vigía se cayó.
 Imprime "cambio" si escribió, "igual" si no.
 """
 import json
 import pathlib
 import sys
 from datetime import datetime, timedelta, timezone
+
+
+LATIDO_ACTIVO = 3  # horas
+
+
+def con_latido(new: dict) -> dict:
+    """Con contingencia activa, el JSON promete cada cuántas horas se renueva `checkedAt`."""
+    return {**new, "beatHours": LATIDO_ACTIVO} if new.get("active") else new
 
 
 def debe_publicar(old: dict, new: dict, ahora: datetime) -> bool:
@@ -22,11 +31,11 @@ def debe_publicar(old: dict, new: dict, ahora: datetime) -> bool:
         return True
     if visto.tzinfo is None:
         visto = visto.replace(tzinfo=timezone.utc)
-    return ahora - visto > timedelta(hours=24)
+    return ahora - visto > timedelta(hours=new.get("beatHours", 24))
 
 
 def main(nuevo: str, destino: str = "avisos/contingencia.json") -> int:
-    new = json.loads(pathlib.Path(nuevo).read_text())
+    new = con_latido(json.loads(pathlib.Path(nuevo).read_text()))
     path = pathlib.Path(destino)
     old = json.loads(path.read_text()) if path.exists() else {}
     if debe_publicar(old, new, datetime.now(timezone.utc)):

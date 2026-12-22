@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from publicar import debe_publicar  # noqa: E402
+from publicar import con_latido, debe_publicar  # noqa: E402
 
 AHORA = datetime(2026, 12, 4, 18, 0, tzinfo=timezone.utc)
 BASE = {"version": 1, "date": "2026-12-04", "active": True, "checkedAt": "2026-12-04T07:27:18-06:00"}
@@ -20,6 +20,18 @@ class PublicarTests(unittest.TestCase):
     def test_latido_tras_24_horas(self):
         viejo = {**BASE, "checkedAt": "2026-12-03T07:00:00-06:00"}
         self.assertTrue(debe_publicar(viejo, {**viejo, "checkedAt": "x"}, AHORA))
+
+    def test_con_contingencia_el_latido_es_cada_3_horas(self):
+        activo = con_latido(BASE)
+        self.assertEqual(activo["beatHours"], 3)
+        self.assertTrue(debe_publicar(activo, activo, AHORA))  # 07:27 -> 12:00: 4 h 33 min
+        reciente = {**activo, "checkedAt": "2026-12-04T09:30:00-06:00"}
+        self.assertFalse(debe_publicar(reciente, activo, AHORA))
+
+    def test_sin_contingencia_no_promete_latido(self):
+        tranquilo = {**BASE, "active": False}
+        self.assertNotIn("beatHours", con_latido(tranquilo))
+        self.assertFalse(debe_publicar(tranquilo, con_latido(tranquilo), AHORA))
 
     def test_sin_archivo_publica(self):
         self.assertTrue(debe_publicar({}, BASE, AHORA))
