@@ -50,6 +50,10 @@ class VigiaError(Exception):
     """El vigía no pudo leer algo o tiene dudas: se publica sin aviso y se avisa por correo."""
 
 
+class SinConexion(VigiaError):
+    """No se pudo leer gob.mx (caído, sin respuesta o una lista vacía)."""
+
+
 @dataclass(frozen=True)
 class Entry:
     """Una tarjeta de la lista de comunicados."""
@@ -134,7 +138,9 @@ def classify(text: str, published: datetime) -> Bulletin:
     """Lee un comunicado de contingencia. `published` es su fecha de publicación (hora de la CDMX)."""
     norm = normalize(text)
     head = norm[:600]
-    if "se suspende la contingencia" in head or "se suspende la fase" in head:
+    # "Se suspende la Fase II y continúa la Fase I": bajó, no se acabó. Se sigue leyendo como cualquier otro.
+    baja_a_fase_1 = re.search(r"\b(?:continua|se mantiene|se activa|permanece)\s+(?:en\s+)?(?:la\s+)?fase\s+(?:i|1)\b", head)
+    if "se suspende la contingencia" in head or ("se suspende la fase" in head and not baja_a_fase_1):
         return Bulletin("suspension")
 
     found = _RESTRICTION_RE.search(norm)
@@ -213,7 +219,7 @@ def status_for_today(entries: list, fetch: Callable[[str], str], today: date) ->
     - Restricciones para un día pasado: hoy no hay aviso.
     """
     if not entries:
-        raise VigiaError("la lista de comunicados vino vacía o cambió de formato")
+        raise SinConexion("la lista de comunicados vino vacía o cambió de formato")
     oldest = today - timedelta(days=WINDOW_DAYS)
     recent = [e for e in entries if is_contingency(e) and e.published.date() >= oldest][:MAX_ARTICLES]
     for entry in recent:
@@ -247,7 +253,7 @@ def fetch_url(url: str) -> str:
                 return resp.read().decode("utf-8", errors="replace")
         except Exception as exc:  # red, HTTP o lectura: se reintenta
             last = exc
-    raise VigiaError(f"no pude descargar {url}: {last}")
+    raise SinConexion(f"no pude descargar {url}: {last}")
 
 
 def run(now: datetime, fetch: Callable[[str], str] = fetch_url) -> tuple:
@@ -259,6 +265,9 @@ def run(now: datetime, fetch: Callable[[str], str] = fetch_url) -> tuple:
     except Exception as exc:  # incluye VigiaError y cualquier sorpresa del formato
         payload = _payload(today, False, None, LIST_URL)
         payload["error"] = str(exc) or exc.__class__.__name__
+        # La página se cayó (no es que el boletín no se entienda): `publicar.py` conserva el aviso que ya se había leído hoy.
+        if isinstance(exc, SinConexion):
+            payload["sinConexion"] = True
         ok = False
     payload["checkedAt"] = now.astimezone(TZ).isoformat(timespec="seconds")
     return payload, ok

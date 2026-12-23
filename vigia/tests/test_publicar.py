@@ -33,6 +33,17 @@ class PublicarTests(unittest.TestCase):
         self.assertNotIn("beatHours", con_latido(tranquilo))
         self.assertFalse(debe_publicar(tranquilo, con_latido(tranquilo), AHORA))
 
+    def test_si_gob_mx_se_cae_se_queda_el_aviso_de_hoy(self):
+        activo = con_latido({**BASE, "phase": 1})
+        caido = {**BASE, "active": False, "phase": None, "error": "no pude descargar", "sinConexion": True}
+        self.assertFalse(debe_publicar(activo, caido, AHORA))
+        # Un boletín que no se entiende sí quita el aviso (mejor no avisar que avisar mal).
+        duda = {k: v for k, v in caido.items() if k != "sinConexion"}
+        self.assertTrue(debe_publicar(activo, duda, AHORA))
+        # Y el de ayer no se queda.
+        self.assertTrue(debe_publicar({**activo, "date": "2026-12-03"}, caido, AHORA))
+        self.assertTrue(debe_publicar({**activo, "error": "x"}, caido, AHORA))
+
     def test_sin_archivo_publica(self):
         self.assertTrue(debe_publicar({}, BASE, AHORA))
 

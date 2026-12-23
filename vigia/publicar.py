@@ -5,6 +5,8 @@ Escribe (y el workflow hace commit) cuando:
 - el `checkedAt` publicado tiene más de 24 h (un "latido" al día: el repo no se queda sin actividad, que es
   cuando GitHub apaga los horarios), o más de 3 h con contingencia activa. Ese segundo latido va anunciado en el
   JSON (`beatHours`): así la app sabe que un `checkedAt` de más de 6 h significa que el vigía se cayó.
+Si gob.mx no respondió en esta ronda y el aviso publicado es de hoy, se queda como está: ya se había leído bien. Si la
+caída dura más de 6 h, la app misma deja de confiar en él (pide revisar el boletín y no notifica).
 Imprime "cambio" si escribió, "igual" si no.
 """
 import json
@@ -22,6 +24,8 @@ def con_latido(new: dict) -> dict:
 
 
 def debe_publicar(old: dict, new: dict, ahora: datetime) -> bool:
+    if new.get("sinConexion") and old.get("active") and not old.get("error") and old.get("date") == new.get("date"):
+        return False
     strip = lambda d: {k: v for k, v in d.items() if k != "checkedAt"}
     if strip(old) != strip(new):
         return True

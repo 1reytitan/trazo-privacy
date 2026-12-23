@@ -95,6 +95,13 @@ class BoletinRealTests(unittest.TestCase):
         b = self.classify(SEPT_SUSPENDE, "2026-09-13 15:45:00")
         self.assertEqual(b.kind, "suspension")
 
+    def test_bajar_de_fase_ii_a_fase_i_no_es_suspension(self):
+        text = ("Se suspende la Fase II y continúa la Fase I de contingencia ambiental. "
+                "Hoy jueves 3 de diciembre, deberán suspender su circulación: engomado verde, placa 1.")
+        b = v.classify(text, mx("2026-12-03 08:00:00"))
+        self.assertEqual((b.kind, b.phase), ("restriction", 1))
+        self.assertEqual(v.classify("Se suspende la Fase I de contingencia ambiental.", mx("2026-12-03 08:00:00")).kind, "suspension")
+
     def test_las_exenciones_no_cuentan_como_colores(self):
         # El boletín real dice en Exenciones "engomado diferente al color verde": no debe sumar nada raro.
         text = v.article_text(read(PAGES[ACTIVA]))
@@ -255,6 +262,16 @@ class RunTests(unittest.TestCase):
         payload, ok = v.run(mx("2026-12-03 06:00:00"), fetch)
         self.assertFalse(ok)
         self.assertEqual(payload["error"], "sin red")
+
+    def test_la_caida_de_gob_mx_se_distingue_de_un_boletin_dudoso(self):
+        def caido(url):
+            raise v.SinConexion("no pude descargar")
+        payload, _ = v.run(mx("2026-12-03 06:00:00"), caido)
+        self.assertTrue(payload["sinConexion"])
+        pages = dict(PAGES)
+        pages[CONTINUA] = SINTETICOS / "sin-fecha.html"
+        payload, _ = v.run(mx("2026-12-03 06:00:00"), fake_fetch(pages))
+        self.assertNotIn("sinConexion", payload)
 
     def test_boletin_dudoso_publica_error_aunque_haya_contingencia(self):
         pages = dict(PAGES)
