@@ -52,6 +52,41 @@ def mx(text):
     return datetime.fromisoformat(text).replace(tzinfo=v.TZ)
 
 
+class HistoriaRealTests(unittest.TestCase):
+    """Días reales en los que el vigía se quedaba callado (auditoría de la build 38)."""
+
+    def corre(self, now, boletines):
+        entries = [v.Entry(mx(when), title, PRENSA + name) for when, title, name in boletines]
+        pages = {PRENSA + name: REALES / f"{name}.html" for _, _, name in boletines}
+        return v.status_for_today(entries, fake_fetch(pages), now.date())
+
+    ENERO = [("2026-01-09 14:50:00", "SE MANTIENE LA FASE I DE CONTINGENCIA", "416468-se-mantiene-2026-01-09"),
+             ("2026-01-09 10:21:00", "CONTINÚA LA FASE I DE CONTINGENCIA", "416428-continua-2026-01-09"),
+             ("2026-01-08 16:06:00", "SE ACTIVA CONTINGENCIA", "416383-se-activa-2026-01-08")]
+
+    def test_9_de_enero_2026_anio_sin_de(self):
+        for desde in (0, 1, 2):
+            hoy = self.corre(mx("2026-01-09 15:00:00"), self.ENERO[desde:])
+            self.assertTrue(hoy["active"])
+            self.assertEqual(hoy["phase"], 1)
+            self.assertNotIn("duda", hoy)
+
+    def test_9_de_enero_2026_se_suspende(self):
+        fin = ("2026-01-09 18:20:00", "SE SUSPENDE LA CONTINGENCIA", "se-suspende-2026-01-09")
+        self.assertFalse(self.corre(mx("2026-01-09 18:30:00"), [fin] + self.ENERO)["active"])
+
+    def test_24_de_febrero_2023_un_comunicado_que_no_es_boletin(self):
+        boletines = [("2023-02-24 14:10:00", "Informan autoridades acciones implementadas por la contingencia", "informan-acciones-2023-02-24"),
+                     ("2023-02-24 09:54:00", "Continúa la Fase I de Contingencia", "327540-continua-2023-02-24"),
+                     ("2023-02-23 15:30:00", "Se activa contingencia ambiental", "327470-se-activa-2023-02-23")]
+        hoy = self.corre(mx("2023-02-24 14:30:00"), boletines)
+        self.assertTrue(hoy["active"])
+        self.assertIn("duda", hoy)
+        # Solo, sin un boletín anterior que nombre el día: sigue siendo duda.
+        with self.assertRaises(v.VigiaError):
+            self.corre(mx("2023-02-24 14:30:00"), boletines[:1])
+
+
 class ListaTests(unittest.TestCase):
     def test_lee_las_tarjetas_reales(self):
         entries = v.parse_list(read(PAGES[v.LIST_URL]))
@@ -273,12 +308,14 @@ class RunTests(unittest.TestCase):
         payload, _ = v.run(mx("2026-12-03 06:00:00"), fake_fetch(pages))
         self.assertNotIn("sinConexion", payload)
 
-    def test_boletin_dudoso_publica_error_aunque_haya_contingencia(self):
+    def test_boletin_dudoso_no_borra_el_aviso_que_ya_estaba_bien(self):
         pages = dict(PAGES)
         pages[CONTINUA] = SINTETICOS / "sin-fecha.html"
         payload, ok = v.run(mx("2026-12-03 06:00:00"), fake_fetch(pages))
-        self.assertFalse(ok)
-        self.assertFalse(payload["active"])
+        self.assertFalse(ok)   # la corrida sale en rojo y llega el correo
+        self.assertTrue(payload["active"])
+        self.assertIn("duda", payload)
+        self.assertNotIn("error", payload)
 
     def test_todo_bien(self):
         payload, ok = v.run(mx("2026-12-03 06:30:00"), fake_fetch(PAGES))

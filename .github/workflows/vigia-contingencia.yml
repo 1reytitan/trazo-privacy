@@ -60,6 +60,9 @@ jobs:
                [ "$(python vigia/publicar.py "$RUNNER_TEMP/contingencia.json")" = "cambio" ]; then
               git add avisos/contingencia.json
               git commit -q -m "vigía: contingencia $(date -u +%Y-%m-%dT%H:%MZ)"
+            fi
+            # También lo que una ronda anterior no pudo subir.
+            if [ -n "$(git log '@{u}..HEAD' --oneline)" ]; then
               git pull -q --rebase && git push -q || echo "No se pudo publicar en esta ronda; se reintenta en la siguiente."
             fi
             echo "::endgroup::"

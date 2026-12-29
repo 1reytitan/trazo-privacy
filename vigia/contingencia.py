@@ -122,10 +122,11 @@ def article_text(page: str) -> str:
 
 
 _COLOR = "(?:" + "|".join(COLORS) + ")"
-# "Hoy jueves 3 de diciembre, deberán suspender su circulación" / "Mañana jueves 3 de diciembre del 2026, …".
+# "Hoy jueves 3 de diciembre, deberán suspender su circulación" / "Mañana jueves 3 de diciembre del 2026, …" /
+# "Hoy viernes 9 de enero 2026, …" (así salió el 9-ene-2026).
 _RESTRICTION_RE = re.compile(
     r"\b(hoy|manana)\s*,?\s*(?:(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)\s*,?\s*)?"
-    r"(\d{1,2})\s+de\s+(" + "|".join(MONTHS) + r")(?:\s+(?:de|del)\s+(\d{4}))?\s*,?\s*"
+    r"(\d{1,2})\s+de\s+(" + "|".join(MONTHS) + r")(?:\s+(?:(?:de|del)\s+)?(\d{4}))?\s*,?\s*"
     r"deberan\s+suspender\s+su\s+circulacion"
 )
 # "engomado verde", "engomado rosa y rojo", "engomados rosa, rojo y azul", "engomado color amarillo".
@@ -145,6 +146,9 @@ def classify(text: str, published: datetime) -> Bulletin:
 
     found = _RESTRICTION_RE.search(norm)
     if not found:
+        # Sin restricciones para ningún día y con "se suspende la contingencia" más abajo: también se acabó.
+        if "se suspende la contingencia" in norm:
+            return Bulletin("suspension")
         # Actualización a media tarde ("se mantiene la Fase I … y sus medidas", sin fecha ni lista de vehículos):
         # no cambia nada, las restricciones de hoy vienen en un comunicado anterior.
         # Solo si dice "y sus medidas" y no habla de vehículos: si menciona restricciones o hologramas sin poder
@@ -172,6 +176,10 @@ def classify(text: str, published: datetime) -> Bulletin:
         raise VigiaError(f"el boletín dice '{when}' {restriction} pero se publicó el {pub}")
 
     return Bulletin("restriction", restriction, _colors(norm[found.end():]), _phase(norm))
+
+
+# Un comunicado que no se entiende pero suena a que ya se acabó.
+_MAYBE_OVER_RE = re.compile(r"\b(?:suspend\w*|suspension|levanta\w*|conclu\w*|finaliz\w*|termin\w*)\s+(?:de\s+)?(?:la\s+)?(?:contingencia|fase)\b")
 
 
 # Los comunicados nombran otras fases en otros lados (exentos, grupo 3, "no se activa la fase ii"), así que solo
@@ -217,21 +225,38 @@ def status_for_today(entries: list, fetch: Callable[[str], str], today: date) ->
     - Una suspensión antes de encontrar las restricciones de hoy: no hay aviso (ya se levantaron las medidas).
     - Restricciones para mañana: se siguen buscando las de hoy en los comunicados anteriores.
     - Restricciones para un día pasado: hoy no hay aviso.
+    - Un comunicado que no se entiende: si no suena a suspensión, manda el anterior que sí nombra el día de hoy, y la duda
+      se anota en `duda` (la corrida sale en rojo). Antes borraba el aviso que ya estaba bien (9-ene-2026, 8 horas).
     """
     if not entries:
         raise SinConexion("la lista de comunicados vino vacía o cambió de formato")
     oldest = today - timedelta(days=WINDOW_DAYS)
     recent = [e for e in entries if is_contingency(e) and e.published.date() >= oldest][:MAX_ARTICLES]
+    doubt = None
     for entry in recent:
-        bulletin = classify(article_text(fetch(entry.url)), entry.published)
+        text = article_text(fetch(entry.url))
+        try:
+            bulletin = classify(text, entry.published)
+        except VigiaError as exc:
+            if _MAYBE_OVER_RE.search(normalize(entry.title + " " + text)):
+                raise
+            doubt = doubt or exc
+            continue
+        if doubt and not (bulletin.kind == "update" or bulletin.restriction_date == today):
+            raise doubt   # sin restricciones de hoy en qué apoyarse, la duda se queda en duda
         if bulletin.kind == "suspension":
             return _payload(today, False, None, entry.url)
         if bulletin.kind == "update":
             continue
         if bulletin.restriction_date == today:
-            return _payload(today, True, bulletin.colors, entry.url, bulletin.phase)
+            payload = _payload(today, True, bulletin.colors, entry.url, bulletin.phase)
+            if doubt:
+                payload["duda"] = str(doubt)
+            return payload
         if bulletin.restriction_date < today:
             return _payload(today, False, None, entry.url)
+    if doubt:
+        raise doubt
     return _payload(today, False, None, LIST_URL)
 
 
@@ -261,7 +286,7 @@ def run(now: datetime, fetch: Callable[[str], str] = fetch_url) -> tuple:
     today = now.astimezone(TZ).date()
     try:
         payload = status_for_today(parse_list(fetch(LIST_URL)), fetch, today)
-        ok = True
+        ok = "duda" not in payload
     except Exception as exc:  # incluye VigiaError y cualquier sorpresa del formato
         payload = _payload(today, False, None, LIST_URL)
         payload["error"] = str(exc) or exc.__class__.__name__
