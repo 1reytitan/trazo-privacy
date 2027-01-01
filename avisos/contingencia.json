@@ -5,5 +5,6 @@
   "colors": null,
   "phase": null,
   "bulletinURL": "https://www.gob.mx/comisionambiental/archivo/prensa?idiom=es",
-  "checkedAt": "2027-01-01T10:56:52-06:00"
+  "error": "no encontré el día de las restricciones a la circulación",
+  "checkedAt": "2027-01-01T15:57:05-06:00"
 }
