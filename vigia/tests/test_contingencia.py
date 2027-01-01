@@ -87,6 +87,59 @@ class HistoriaRealTests(unittest.TestCase):
             self.corre(mx("2023-02-24 14:30:00"), boletines[:1])
 
 
+class RegionalSinAutosTests(unittest.TestCase):
+    """1-ene-2027: contingencia regional por partículas PM10. Solo para a la mitad de los vehículos OFICIALES."""
+    NOMBRE = "regional-pm10-2027-01-01"
+    CUANDO = "2027-01-01 09:58:00"
+
+    def texto(self):
+        return v.article_text(read(REALES / f"{self.NOMBRE}.html"))
+
+    def hoy(self, *extra):
+        """El día con el boletín real y, encima, otros más nuevos: (hora, texto)."""
+        pages, entries = {}, []
+        for i, (hora, texto) in enumerate(extra):
+            url = f"{PRENSA}extra-{i}"
+            pages[url] = f'<div class="article-body"><p>{texto}</p></div>'
+            entries.append(v.Entry(mx(f"2027-01-01 {hora}"), "CONTINGENCIA", url))
+        pages[PRENSA + self.NOMBRE] = read(REALES / f"{self.NOMBRE}.html")
+        entries.append(v.Entry(mx(self.CUANDO), "SE ACTIVA LA FASE I DE CONTINGENCIA AMBIENTAL REGIONAL", PRENSA + self.NOMBRE))
+        entries.sort(key=lambda e: e.published, reverse=True)
+        return v.status_for_today(entries, pages.__getitem__, date(2027, 1, 1))
+
+    def test_sin_restriccion_para_particulares_no_avisa_ni_duda(self):
+        self.assertEqual(v.classify(self.texto(), mx(self.CUANDO)).kind, "update")
+        hoy = self.hoy()
+        self.assertFalse(hoy["active"])
+        self.assertNotIn("duda", hoy)
+
+    def test_si_mas_tarde_restringe_hoy_si_avisa(self):
+        hoy = self.hoy(("15:00:00", "Se activa la Fase II de contingencia. Hoy viernes 1 de enero, deberán suspender su "
+                                    "circulación: holograma 2, engomado verde."))
+        self.assertTrue(hoy["active"])
+        self.assertEqual(hoy["phase"], 2)
+
+    def test_no_borra_las_restricciones_de_otro_boletin_de_hoy(self):
+        hoy = self.hoy(("08:00:00", "Continúa la Fase I de contingencia por ozono. Hoy viernes 1 de enero, deberán suspender "
+                                    "su circulación: holograma 2, engomado verde."))
+        self.assertTrue(hoy["active"])
+
+    def test_si_habla_de_otros_autos_sigue_siendo_duda(self):
+        for frase in ("Los vehículos con holograma 2 no podrán circular.",
+                      "Se restringe la circulación de vehículos particulares en la zona.",
+                      "No circulan los autos con placa terminada en 1.",
+                      "Restringir la circulación de vehículos oficiales y de particulares con placa PAR.",
+                      "Los automóviles particulares deberán dejar de circular.",
+                      "Aplicará el Doble Hoy No Circula."):
+            with self.subTest(frase), self.assertRaises(v.VigiaError):
+                v.classify(self.texto() + "\n" + frase, mx(self.CUANDO))
+
+    def test_una_que_no_es_regional_sin_restricciones_sigue_siendo_duda(self):
+        texto = self.texto().replace("REGIONAL ", "")
+        with self.assertRaises(v.VigiaError):
+            v.classify(texto, mx(self.CUANDO))
+
+
 class ListaTests(unittest.TestCase):
     def test_lee_las_tarjetas_reales(self):
         entries = v.parse_list(read(PAGES[v.LIST_URL]))

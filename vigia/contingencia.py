@@ -158,6 +158,10 @@ def classify(text: str, published: datetime) -> Bulletin:
                                                   "holograma", "engomado"))
         if is_update and not talks_vehicles:
             return Bulletin("update")
+        # Contingencia regional que no toca a los autos particulares (partículas PM10, 1-ene-2027): no avisa ni quita
+        # las restricciones de otro boletín de hoy.
+        if _REGIONAL_RE.search(head) and not _mentions_private_cars(text):
+            return Bulletin("update")
         raise VigiaError("no encontré el día de las restricciones a la circulación")
     when, day, month_name, year = found.groups()
     month = MONTHS.index(month_name) + 1
@@ -176,6 +180,21 @@ def classify(text: str, published: datetime) -> Bulletin:
         raise VigiaError(f"el boletín dice '{when}' {restriction} pero se publicó el {pub}")
 
     return Bulletin("restriction", restriction, _colors(norm[found.end():]), _phase(norm))
+
+
+_REGIONAL_RE = re.compile(r"\b(?:se activa|continua|se mantiene)\s+la\s+fase\s+(?:i|1)\s+de\s+contingencia\s+ambiental\s+"
+                          r"(?:atmosferica\s+)?regional\b")
+_CAR_LIMIT_RE = re.compile(r"\bcirculacion|no\s+(?:\w+\s+)?circul|dejar\s+de\s+circular|placa|holograma|engomado|hoy\s+no\s+circula")
+
+
+def _mentions_private_cars(text: str) -> bool:
+    """¿Alguna frase limita la circulación de alguien más que los vehículos oficiales? Ante la duda, sí."""
+    for sentence in re.split(r"\n|(?<=[.;:])\s", text):
+        norm = normalize(sentence)
+        only_official = "vehiculos oficiales" in norm and not re.search(r"particular|holograma|engomado", norm)
+        if _CAR_LIMIT_RE.search(norm) and not only_official:
+            return True
+    return False
 
 
 # Un comunicado que no se entiende pero suena a que ya se acabó.
@@ -309,7 +328,7 @@ def main(argv: Optional[list] = None) -> int:
             fh.write(text)
     print(text, end="")
     if not ok:
-        print(f"ERROR: {payload['error']}", file=sys.stderr)
+        print(f"ERROR: {payload.get('error') or payload.get('duda')}", file=sys.stderr)
     return 0 if ok else 1
 
 
