@@ -140,6 +140,41 @@ class RegionalSinAutosTests(unittest.TestCase):
             v.classify(texto, mx(self.CUANDO))
 
 
+class SeMantieneSinMedidasTests(unittest.TestCase):
+    """1-ene-2027, 15:48: "se mantiene la Fase I" sin "y sus medidas" ni nada de vehículos. No cambia nada."""
+    ACTIVA, SIGUE = "se-activa-pm-2027-01-01", "se-mantiene-tarde-2027-01-01"
+
+    def estado(self, dia, *extra):
+        pages = {PRENSA + n: read(REALES / f"{n}.html") for n in (self.ACTIVA, self.SIGUE)}
+        entries = [v.Entry(mx("2027-01-01 15:48:00"), "SE MANTIENE LA FASE I DE CONTINGENCIA", PRENSA + self.SIGUE),
+                   v.Entry(mx("2027-01-01 12:15:00"), "SE ACTIVA LA FASE I DE CONTINGENCIA", PRENSA + self.ACTIVA)]
+        for i, (hora, texto) in enumerate(extra):
+            pages[f"{PRENSA}extra-{i}"] = f'<div class="article-body"><p>{texto}</p></div>'
+            entries.insert(0, v.Entry(mx(f"2027-01-01 {hora}"), "CONTINGENCIA", f"{PRENSA}extra-{i}"))
+        return v.status_for_today(entries, pages.__getitem__, dia)
+
+    def test_es_actualizacion(self):
+        texto = v.article_text(read(REALES / f"{self.SIGUE}.html"))
+        self.assertEqual(v.classify(texto, mx("2027-01-01 15:48:00")).kind, "update")
+
+    def test_hoy_sin_aviso_y_manana_con_aviso_sin_duda(self):
+        hoy, manana = self.estado(date(2027, 1, 1)), self.estado(date(2027, 1, 2))
+        self.assertFalse(hoy["active"])
+        self.assertTrue(manana["active"])
+        self.assertEqual((manana["phase"], manana["colors"]), (1, ["rojo"]))
+        for dia in (hoy, manana):
+            self.assertNotIn("duda", dia)
+
+    def test_si_en_la_noche_se_suspende_manana_no_avisa(self):
+        self.assertFalse(self.estado(date(2027, 1, 2), ("20:00:00", "Se suspende la contingencia ambiental."))["active"])
+
+    def test_lo_que_no_es_claro_sigue_siendo_duda(self):
+        for extra in ("Mañana no circulan los autos con placa 3.", "Se restringe la circulación de particulares.",
+                      "Además, se activa la Fase II.", "A las 22 horas concluye la contingencia."):
+            with self.subTest(extra), self.assertRaises(v.VigiaError):
+                v.classify("Se mantiene la Fase I de contingencia ambiental. " + extra, mx("2027-01-01 15:48:00"))
+
+
 class ListaTests(unittest.TestCase):
     def test_lee_las_tarjetas_reales(self):
         entries = v.parse_list(read(PAGES[v.LIST_URL]))

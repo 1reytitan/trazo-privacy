@@ -158,6 +158,11 @@ def classify(text: str, published: datetime) -> Bulletin:
                                                   "holograma", "engomado"))
         if is_update and not talks_vehicles:
             return Bulletin("update")
+        # Lo mismo sin "y sus medidas" (1-ene-2027, 15:48): solo si no nombra ningún límite a los autos, no anuncia otra
+        # fase y no suena a que ya se acabó.
+        if (_STILL_ON_RE.search(head) and "se activa la fase" not in norm and not _MAYBE_OVER_RE.search(norm)
+                and not _mentions_private_cars(text)):
+            return Bulletin("update")
         # Contingencia regional que no toca a los autos particulares (partículas PM10, 1-ene-2027): no avisa ni quita
         # las restricciones de otro boletín de hoy.
         if _REGIONAL_RE.search(head) and not _mentions_private_cars(text):
@@ -184,6 +189,7 @@ def classify(text: str, published: datetime) -> Bulletin:
 
 _REGIONAL_RE = re.compile(r"\b(?:se activa|continua|se mantiene)\s+la\s+fase\s+(?:i|1)\s+de\s+contingencia\s+ambiental\s+"
                           r"(?:atmosferica\s+)?regional\b")
+_STILL_ON_RE = re.compile(r"(?<!\bno )\b(?:se mantiene|continua)\s+la\s+fase\s+(?:ii|2|i|1)\b")
 _CAR_LIMIT_RE = re.compile(r"\bcirculacion|no\s+(?:\w+\s+)?circul|dejar\s+de\s+circular|placa|holograma|engomado|hoy\s+no\s+circula")
 
 
